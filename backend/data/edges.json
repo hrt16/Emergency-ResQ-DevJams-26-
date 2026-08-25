@@ -1,0 +1,116 @@
+{
+  "edges": [
+    {
+      "source": "N-101",
+      "target": "N-102",
+      "distance_m": 15.0,
+      "type": "corridor",
+      "accessibility": "open",
+      "door_type": "standard"
+    },
+    {
+      "source": "N-102",
+      "target": "N-103",
+      "distance_m": 10.0,
+      "type": "doorway",
+      "accessibility": "badge_required",
+      "door_type": "fire_rated_60min"
+    },
+    {
+      "source": "N-102",
+      "target": "N-104",
+      "distance_m": 12.0,
+      "type": "doorway",
+      "accessibility": "open",
+      "door_type": "glass"
+    },
+    {
+      "source": "N-102",
+      "target": "N-105",
+      "distance_m": 15.0,
+      "type": "corridor",
+      "accessibility": "open",
+      "door_type": "standard"
+    },
+    {
+      "source": "N-105",
+      "target": "N-106",
+      "distance_m": 12.0,
+      "type": "doorway",
+      "accessibility": "hazmat_locked",
+      "door_type": "fire_rated_90min"
+    },
+    {
+      "source": "N-105",
+      "target": "N-107",
+      "distance_m": 15.0,
+      "type": "emergency_corridor",
+      "accessibility": "push_bar_exit",
+      "door_type": "panic_exit_door"
+    },
+    {
+      "source": "N-105",
+      "target": "N-108",
+      "distance_m": 15.0,
+      "type": "corridor",
+      "accessibility": "open",
+      "door_type": "standard"
+    },
+    {
+      "source": "N-108",
+      "target": "N-109",
+      "distance_m": 15.0,
+      "type": "doorway",
+      "accessibility": "open",
+      "door_type": "heavy_roller"
+    },
+    {
+      "source": "N-108",
+      "target": "N-201",
+      "distance_m": 8.0,
+      "type": "stairs",
+      "accessibility": "staircase",
+      "door_type": "fire_rated_60min"
+    },
+    {
+      "source": "N-201",
+      "target": "N-202",
+      "distance_m": 15.0,
+      "type": "corridor",
+      "accessibility": "open",
+      "door_type": "standard"
+    },
+    {
+      "source": "N-202",
+      "target": "N-203",
+      "distance_m": 10.0,
+      "type": "doorway",
+      "accessibility": "open",
+      "door_type": "wood_standard"
+    },
+    {
+      "source": "N-202",
+      "target": "N-204",
+      "distance_m": 10.0,
+      "type": "doorway",
+      "accessibility": "keycard",
+      "door_type": "fire_rated_30min"
+    },
+    {
+      "source": "N-202",
+      "target": "N-205",
+      "distance_m": 15.0,
+      "type": "corridor",
+      "accessibility": "open",
+      "door_type": "standard"
+    },
+    {
+      "source": "N-205",
+      "target": "N-206",
+      "distance_m": 15.0,
+      "type": "emergency_corridor",
+      "accessibility": "push_bar_exit",
+      "door_type": "fire_escape_door"
+    }
+  ]
+}

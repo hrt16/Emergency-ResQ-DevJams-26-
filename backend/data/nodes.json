@@ -1,0 +1,194 @@
+{
+  "building": "Vyapaar Complex / ResQ Center",
+  "floors": [1, 2],
+  "nodes": [
+    {
+      "id": "N-101",
+      "floor": 1,
+      "name": "Main Entrance Lobby",
+      "type": "exit",
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "is_exit": true,
+      "hazmat": null,
+      "capacity": 50
+    },
+    {
+      "id": "N-102",
+      "floor": 1,
+      "name": "Corridor Alpha North",
+      "type": "hallway",
+      "x": 0.0,
+      "y": 15.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 20
+    },
+    {
+      "id": "N-103",
+      "floor": 1,
+      "name": "Server & Battery Room 103",
+      "type": "room",
+      "x": -10.0,
+      "y": 15.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": {
+        "class": "Class C / Lithium Batteries",
+        "description": "High voltage UPS rack and lithium battery storage. Water suppression prohibited.",
+        "nfpa_rating": {"health": 2, "flammability": 3, "instability": 1}
+      },
+      "capacity": 5
+    },
+    {
+      "id": "N-104",
+      "floor": 1,
+      "name": "Retail Storefront / Cash Counter",
+      "type": "room",
+      "x": 12.0,
+      "y": 15.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 15
+    },
+    {
+      "id": "N-105",
+      "floor": 1,
+      "name": "Corridor Alpha Junction",
+      "type": "hallway",
+      "x": 0.0,
+      "y": 30.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 20
+    },
+    {
+      "id": "N-106",
+      "floor": 1,
+      "name": "Chemical & Solvent Storage 106",
+      "type": "room",
+      "x": -12.0,
+      "y": 30.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": {
+        "class": "Class 3 Flammable Liquids",
+        "description": "Acetone, ethanol, and industrial cleaning solvents (approx 150L). Toxic vapor risk.",
+        "nfpa_rating": {"health": 3, "flammability": 3, "instability": 0}
+      },
+      "capacity": 4
+    },
+    {
+      "id": "N-107",
+      "floor": 1,
+      "name": "Emergency Exit Stairwell East",
+      "type": "exit",
+      "x": 15.0,
+      "y": 30.0,
+      "z": 0.0,
+      "is_exit": true,
+      "hazmat": null,
+      "capacity": 40
+    },
+    {
+      "id": "N-108",
+      "floor": 1,
+      "name": "Central Stairwell Ground",
+      "type": "stairwell",
+      "x": 0.0,
+      "y": 45.0,
+      "z": 0.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 30
+    },
+    {
+      "id": "N-109",
+      "floor": 1,
+      "name": "Rear Loading Bay Exit West",
+      "type": "exit",
+      "x": -15.0,
+      "y": 45.0,
+      "z": 0.0,
+      "is_exit": true,
+      "hazmat": null,
+      "capacity": 30
+    },
+    {
+      "id": "N-201",
+      "floor": 2,
+      "name": "Central Stairwell Upper",
+      "type": "stairwell",
+      "x": 0.0,
+      "y": 45.0,
+      "z": 4.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 30
+    },
+    {
+      "id": "N-202",
+      "floor": 2,
+      "name": "Corridor Beta South",
+      "type": "hallway",
+      "x": 0.0,
+      "y": 30.0,
+      "z": 4.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 20
+    },
+    {
+      "id": "N-203",
+      "floor": 2,
+      "name": "Engineering Office 203",
+      "type": "room",
+      "x": -10.0,
+      "y": 30.0,
+      "z": 4.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 12
+    },
+    {
+      "id": "N-204",
+      "floor": 2,
+      "name": "Operations Control Room 204",
+      "type": "room",
+      "x": 10.0,
+      "y": 30.0,
+      "z": 4.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 10
+    },
+    {
+      "id": "N-205",
+      "floor": 2,
+      "name": "Corridor Beta North",
+      "type": "hallway",
+      "x": 0.0,
+      "y": 15.0,
+      "z": 4.0,
+      "is_exit": false,
+      "hazmat": null,
+      "capacity": 20
+    },
+    {
+      "id": "N-206",
+      "floor": 2,
+      "name": "External Fire Escape Stairwell",
+      "type": "exit",
+      "x": 15.0,
+      "y": 15.0,
+      "z": 4.0,
+      "is_exit": true,
+      "hazmat": null,
+      "capacity": 25
+    }
+  ]
+}

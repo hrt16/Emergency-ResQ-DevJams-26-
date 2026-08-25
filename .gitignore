@@ -1,0 +1,60 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pytest_cache/
+.pytest_cache/
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# Environment Variables & Local Config
+.env
+.env.local
+local.properties
+
+# Database & ChromaDB stores
+database/*.db
+*.sqlite
+*.sqlite3
+rag/chroma_store/
+chroma_store/
+
+# Node.js & Frontend builds
+node_modules/
+frontend/node_modules/
+dist/
+dist-ssr/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Android & Gradle
+.gradle/
+Hydra/.gradle/
+build/
+Hydra/build/
+Hydra/app/build/
+*.iml
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Logs & Run Artifacts
+logs/
+*.log
+runs/
+
+# IDE & OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
