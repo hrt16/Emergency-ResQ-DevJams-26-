@@ -84,11 +84,20 @@ class MobileWebSocketGateway:
         except asyncio.QueueFull:
             pass
 
+        frame_b64 = getattr(payload, "frame_base64", None) or getattr(payload, "image_base64", None) or data.get("frame_base64") or data.get("image_base64")
+        if frame_b64:
+            from realtime.camera_feed import camera_feed_manager
+            camera_feed_manager.update_frame(
+                frame_b64=frame_b64,
+                node_id=payload.node_id or "N-104",
+                device_id=payload.device_id or "hydra_edge_01",
+            )
+
         await dashboard_broadcaster.emit(
             "mobile_event",
             {
                 "raw": data,
-                "parsed": payload.model_dump(exclude={"raw", "frame_base64", "image_base64"}, mode="json"),
+                "parsed": payload.model_dump(exclude={"raw"}, mode="json"),
                 "timestamp": payload.timestamp.isoformat(),
             },
         )

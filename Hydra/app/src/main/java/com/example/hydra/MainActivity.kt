@@ -41,13 +41,22 @@ class MainActivity : ComponentActivity() {
     private var currentNodeIdValue = "N-104"
     private var currentServerIp = "172.20.10.5:8000"
 
+    private var latestSurfaceProvider: Preview.SurfaceProvider? = null
+    private var onDetectionsCallback: ((List<BoundingBox>) -> Unit)? = null
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val cameraGranted = permissions[Manifest.permission.CAMERA] ?: false
         val audioGranted = permissions[Manifest.permission.RECORD_AUDIO] ?: false
-        if (!cameraGranted || !audioGranted) {
-            Toast.makeText(this, "Camera and Audio permissions are required for Emergency Edge AI", Toast.LENGTH_LONG).show()
+        if (cameraGranted) {
+            latestSurfaceProvider?.let { provider ->
+                onDetectionsCallback?.let { callback ->
+                    startCamera(provider, callback)
+                }
+            }
+        } else {
+            Toast.makeText(this, "Camera permission is required for Edge AI detection", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -173,45 +182,65 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startCamera(surfaceProvider: Preview.SurfaceProvider, onDetections: (List<BoundingBox>) -> Unit) {
+        this.latestSurfaceProvider = surfaceProvider
+        this.onDetectionsCallback = onDetections
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            checkAndRequestPermissions()
+            return
+        }
+
         val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
         cameraProviderFuture.addListener({
-            val cameraProvider = cameraProviderFuture.get()
+            try {
+                val cameraProvider = cameraProviderFuture.get()
 
-            val target1080p = android.util.Size(1920, 1080)
+                val targetResolution = android.util.Size(1280, 720)
 
-            val preview = Preview.Builder()
-                .setTargetResolution(target1080p)
-                .build().also {
-                    it.setSurfaceProvider(surfaceProvider)
-                }
+                val preview = Preview.Builder()
+                    .setTargetResolution(targetResolution)
+                    .build().also {
+                        it.setSurfaceProvider(surfaceProvider)
+                    }
 
-            val imageAnalysis = ImageAnalysis.Builder()
-                .setTargetResolution(target1080p)
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                .build()
-                .also {
-                    it.setAnalyzer(cameraExecutor) { imageProxy ->
-                        val bitmap = imageProxy.toBitmap()
-
-                        emergencyVisionDetector.processFrame(bitmap) { rawDetections ->
-                            // Apply dynamic Multi-Object Tracking across frames with 3-frame hazard filter
-                            val trackedBoxes = objectTracker.update(rawDetections)
-                            runOnUiThread {
-                                onDetections(trackedBoxes)
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setTargetResolution(targetResolution)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+                    .also {
+                        it.setAnalyzer(cameraExecutor) { imageProxy ->
+                            try {
+                                val bitmap = imageProxy.toBitmap()
+                                emergencyVisionDetector.processFrame(bitmap) { rawDetections ->
+                                    // Apply dynamic Multi-Object Tracking across frames with 3-frame hazard filter
+                                    val trackedBoxes = objectTracker.update(rawDetections)
+                                    runOnUiThread {
+                                        onDetections(trackedBoxes)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                android.util.Log.w("MainActivity", "Frame processing error: ${e.message}")
+                            } finally {
+                                imageProxy.close()
                             }
-                            imageProxy.close()
                         }
                     }
+
+                val cameraSelector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else if (cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_BACK_CAMERA
                 }
 
-            try {
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(
-                    this, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageAnalysis
+                    this, cameraSelector, preview, imageAnalysis
                 )
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("MainActivity", "Failed to bind camera lifecycle: ${e.message}", e)
             }
         }, ContextCompat.getMainExecutor(this))
     }
