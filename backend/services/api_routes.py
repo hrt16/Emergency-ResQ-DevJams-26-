@@ -23,11 +23,11 @@ incident_repo = IncidentRepository()
 @router.get("/health", tags=["system"])
 async def health_check(request: Request):
     app_state = request.app.state
-    serial_manager = getattr(app_state, "serial_manager", None)
+    mobile_gateway = getattr(app_state, "mobile_gateway", None)
     return {
         "status": "ok",
-        "arduino_connected": serial_manager.health.connected if serial_manager else False,
-        "arduino_port": serial_manager.health.port if serial_manager else None,
+        "mode": "mobile_edge_ai",
+        "active_mobile_clients": len(mobile_gateway._connections) if mobile_gateway else 0,
     }
 
 
@@ -135,23 +135,67 @@ async def get_tactical_brief(node_id: str, fire: bool = False, smoke: bool = Fal
     return brief.model_dump()
 
 
+# ------------------------------------------------------------------
+# Live Video Stream & Camera Feed Endpoints
+# ------------------------------------------------------------------
 
-def register_mobile_ws_route(app, path: str) -> None:
-    """Registers the mobile WebSocket ingestion route on the given FastAPI app."""
+@router.get("/video/stream", tags=["video"])
+async def get_video_stream():
+    """
+    Live Multipart MJPEG Video Stream from Mobile Edge Camera.
+    Accessible directly in any web browser, video player, or <img> tag.
+    """
+    from fastapi.responses import StreamingResponse
+    from realtime.camera_feed import camera_feed_manager
+
+    return StreamingResponse(
+        camera_feed_manager.mjpeg_stream_generator(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+    )
+
+
+@router.get("/video/latest-frame", tags=["video"])
+async def get_latest_camera_frame():
+    """Returns the latest single JPEG snapshot from the mobile edge camera."""
+    from fastapi import Response, HTTPException
+    from realtime.camera_feed import camera_feed_manager
+
+    jpeg_bytes = camera_feed_manager.get_latest_jpeg_bytes()
+    if not jpeg_bytes:
+        raise HTTPException(status_code=404, detail="No camera frames received yet.")
+
+    return Response(content=jpeg_bytes, media_type="image/jpeg")
+
+
+@router.get("/video/status", tags=["video"])
+async def get_video_status():
+    """Returns the status and metadata of the active camera stream."""
+    from realtime.camera_feed import camera_feed_manager
+    return camera_feed_manager.get_metadata()
+
+
+
+def register_mobile_ws_route(app, path: str = "/ws/mobile") -> None:
+    """Registers the mobile & edge WebSocket ingestion routes on the FastAPI app."""
+    from services.websocket_hub import websocket_hub
 
     @app.websocket(path)
-    async def mobile_ws_endpoint(websocket: WebSocket):  # noqa: ANN001
-        gateway = websocket.app.state.mobile_gateway
-        await gateway.listen(websocket)
+    async def mobile_ws_endpoint(websocket: WebSocket):
+        await websocket_hub.listen_edge(websocket)
+
+    @app.websocket("/ws/edge")
+    async def edge_ws_endpoint(websocket: WebSocket):
+        await websocket_hub.listen_edge(websocket)
 
 
 def register_dashboard_ws_route(app, path: str = "/ws/dashboard") -> None:
     """
     Registers the read-only dashboard broadcast WebSocket route. Frontend
-    monitoring consoles connect here to receive live arduino_event,
-    mobile_event, llm_event, arduino_status, and mobile_status messages.
+    monitoring consoles connect here to receive live routing_event,
+    mobile_event, llm_event, and mobile_status messages.
     """
 
     @app.websocket(path)
-    async def dashboard_ws_endpoint(websocket: WebSocket):  # noqa: ANN001
+    async def dashboard_ws_endpoint(websocket: WebSocket):
         await dashboard_broadcaster.listen(websocket)
+

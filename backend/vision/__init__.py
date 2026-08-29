@@ -2,4 +2,13 @@
 from .train_yolo import YoloEmergencyTrainer
 from .export_yolo import YoloEdgeExporter
 
-__all__ = ["YoloEmergencyTrainer", "YoloEdgeExporter"]
+UNIFIED_SAFETY_CLASSES = [
+    "face",
+    "safety_goggles",
+    "safety_suit",
+    "helmet",
+    "fire",
+    "smoke",
+]
+
+__all__ = ["YoloEmergencyTrainer", "YoloEdgeExporter", "UNIFIED_SAFETY_CLASSES"]

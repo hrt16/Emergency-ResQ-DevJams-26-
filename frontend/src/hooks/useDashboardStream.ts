@@ -2,29 +2,18 @@ import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { config } from '@/services/config'
 import { ReconnectingSocket } from '@/services/websocket'
 import type {
-  ArduinoEventData,
-  ArduinoParsedReading,
   ConnectionState,
   DashboardEvent,
   LLMEventData,
   LogEntry,
   MobileEventData,
   MobileParsedPayload,
+  RoutingPlan,
 } from '@/types/dashboard'
 
 interface DashboardState {
   backendConnection: ConnectionState
   connectedSince: number | null
-  arduino: {
-    connected: boolean
-    port: string | null
-    error: string | null
-    lastSeen: string | null
-    latest: ArduinoParsedReading | null
-    latestRaw: Record<string, unknown> | null
-    log: LogEntry<ArduinoEventData>[]
-    packetCount: number
-  }
   mobile: {
     connected: boolean
     activeClients: number
@@ -33,6 +22,11 @@ interface DashboardState {
     latestRaw: Record<string, unknown> | null
     log: LogEntry<MobileEventData>[]
     packetCount: number
+  }
+  routing: {
+    latestPlan: RoutingPlan | null
+    topology: Record<string, unknown> | null
+    lastUpdated: string | null
   }
   llm: {
     latest: LLMEventData | null
@@ -45,16 +39,6 @@ interface DashboardState {
 const initialState: DashboardState = {
   backendConnection: 'connecting',
   connectedSince: null,
-  arduino: {
-    connected: false,
-    port: null,
-    error: null,
-    lastSeen: null,
-    latest: null,
-    latestRaw: null,
-    log: [],
-    packetCount: 0,
-  },
   mobile: {
     connected: false,
     activeClients: 0,
@@ -63,6 +47,11 @@ const initialState: DashboardState = {
     latestRaw: null,
     log: [],
     packetCount: 0,
+  },
+  routing: {
+    latestPlan: null,
+    topology: null,
+    lastUpdated: null,
   },
   llm: {
     latest: null,
@@ -98,35 +87,6 @@ function reducer(state: DashboardState, action: Action): DashboardState {
     case 'event': {
       const evt = action.event
       switch (evt.type) {
-        case 'arduino_status':
-          return {
-            ...state,
-            arduino: {
-              ...state.arduino,
-              connected: evt.data.connected,
-              port: evt.data.port,
-              error: evt.data.error,
-            },
-          }
-        case 'arduino_event': {
-          const entry: LogEntry<ArduinoEventData> = {
-            id: nextId(),
-            timestamp: evt.data.timestamp,
-            data: evt.data,
-          }
-          return {
-            ...state,
-            arduino: {
-              ...state.arduino,
-              connected: true,
-              lastSeen: evt.data.timestamp,
-              latest: evt.data.parsed,
-              latestRaw: evt.data.raw,
-              log: pushCapped(state.arduino.log, entry),
-              packetCount: state.arduino.packetCount + 1,
-            },
-          }
-        }
         case 'mobile_status':
           return {
             ...state,
@@ -139,7 +99,7 @@ function reducer(state: DashboardState, action: Action): DashboardState {
         case 'mobile_event': {
           const entry: LogEntry<MobileEventData> = {
             id: nextId(),
-            timestamp: evt.data.timestamp,
+            timestamp: evt.timestamp,
             data: evt.data,
           }
           return {
@@ -147,11 +107,21 @@ function reducer(state: DashboardState, action: Action): DashboardState {
             mobile: {
               ...state.mobile,
               connected: true,
-              lastSeen: evt.data.timestamp,
               latest: evt.data.parsed,
               latestRaw: evt.data.raw,
+              lastSeen: evt.timestamp,
               log: pushCapped(state.mobile.log, entry),
               packetCount: state.mobile.packetCount + 1,
+            },
+          }
+        }
+        case 'routing_event': {
+          return {
+            ...state,
+            routing: {
+              latestPlan: evt.data.routing_plan,
+              topology: evt.data.topology,
+              lastUpdated: evt.timestamp,
             },
           }
         }
@@ -175,71 +145,58 @@ function reducer(state: DashboardState, action: Action): DashboardState {
           return state
       }
     }
-    default:
-      return state
   }
 }
 
-export interface DashboardStreamEvents {
-  onArduinoConnected?: () => void
-  onArduinoDisconnected?: () => void
+export interface UseDashboardStreamCallbacks {
   onMobileConnected?: () => void
   onMobileDisconnected?: () => void
-  onAlert?: (data: LLMEventData) => void
   onBackendConnected?: () => void
   onBackendDisconnected?: () => void
+  onAlert?: (data: LLMEventData) => void
 }
 
-/** Connects to the backend's /ws/dashboard stream and reduces incoming events into state. */
-export function useDashboardStream(callbacks: DashboardStreamEvents = {}) {
+export function useDashboardStream(callbacks: UseDashboardStreamCallbacks = {}) {
   const [state, dispatch] = useReducer(reducer, initialState)
-  const socketRef = useRef<ReconnectingSocket | null>(null)
   const callbacksRef = useRef(callbacks)
   callbacksRef.current = callbacks
 
-  const prevArduinoConnected = useRef(false)
+  const prevBackendState = useRef<ConnectionState>('connecting')
   const prevMobileConnected = useRef(false)
-  const prevBackendConnected = useRef(false)
 
-  const handleEvent = useCallback((event: DashboardEvent) => {
-    dispatch({ kind: 'event', event })
-    if (event.type === 'llm_event' && event.data.decision.alert_required) {
-      callbacksRef.current.onAlert?.(event.data)
+  const handleMessage = useCallback((raw: string) => {
+    try {
+      const parsed = JSON.parse(raw) as DashboardEvent
+      dispatch({ kind: 'event', event: parsed })
+
+      if (parsed.type === 'llm_event' && (parsed.data.decision.emergency || parsed.data.decision.alert_required)) {
+        callbacksRef.current.onAlert?.(parsed.data)
+      }
+    } catch {
+      // Ignore unparseable frames
     }
   }, [])
 
   useEffect(() => {
     const socket = new ReconnectingSocket({
       url: config.dashboardWsUrl,
-      onOpen: () => {
-        dispatch({ kind: 'ws_open' })
-      },
-      onClose: () => {
-        dispatch({ kind: 'ws_close' })
-      },
-      onMessage: (raw) => {
-        try {
-          const parsed = JSON.parse(raw) as DashboardEvent
-          handleEvent(parsed)
-        } catch {
-          // ignore malformed frames
-        }
-      },
+      onOpen: () => dispatch({ kind: 'ws_open' }),
+      onClose: () => dispatch({ kind: 'ws_close' }),
+      onMessage: handleMessage,
     })
-    socketRef.current = socket
     socket.connect()
     return () => socket.close()
-  }, [handleEvent])
+  }, [handleMessage])
 
-  // Fire toast-worthy callbacks on state transitions.
+  // Connection edge notifications
   useEffect(() => {
-    if (state.arduino.connected && !prevArduinoConnected.current) {
-      callbacksRef.current.onArduinoConnected?.()
-    } else if (!state.arduino.connected && prevArduinoConnected.current) {
-      callbacksRef.current.onArduinoDisconnected?.()
+    if (state.backendConnection === 'connected' && prevBackendState.current !== 'connected') {
+      callbacksRef.current.onBackendConnected?.()
+    } else if (state.backendConnection === 'disconnected' && prevBackendState.current === 'connected') {
+      callbacksRef.current.onBackendDisconnected?.()
     }
-    prevArduinoConnected.current = state.arduino.connected
-  }, [state.arduino.connected])
+    prevBackendState.current = state.backendConnection
+  }, [state.backendConnection])
 
   useEffect(() => {
     if (state.mobile.connected && !prevMobileConnected.current) {
@@ -250,17 +207,5 @@ export function useDashboardStream(callbacks: DashboardStreamEvents = {}) {
     prevMobileConnected.current = state.mobile.connected
   }, [state.mobile.connected])
 
-  useEffect(() => {
-    const connected = state.backendConnection === 'connected'
-    if (connected && !prevBackendConnected.current) {
-      callbacksRef.current.onBackendConnected?.()
-    } else if (!connected && prevBackendConnected.current) {
-      callbacksRef.current.onBackendDisconnected?.()
-    }
-    prevBackendConnected.current = connected
-  }, [state.backendConnection])
-
   return state
 }
-
-export type { DashboardState }

@@ -20,10 +20,14 @@ local.properties
 
 # Database & ChromaDB stores
 database/*.db
+backend/database/*.db
+*.db
 *.sqlite
 *.sqlite3
 rag/chroma_store/
 chroma_store/
+test_chroma_store/
+backend/test_chroma_store/
 
 # Node.js & Frontend builds
 node_modules/
@@ -50,6 +54,11 @@ captures/
 logs/
 *.log
 runs/
+
+# Training Data & Large Model Checkpoints
+data/
+dataset/
+*.pt
 
 # IDE & OS files
 .idea/

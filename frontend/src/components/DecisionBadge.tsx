@@ -6,14 +6,15 @@ interface DecisionBadgeListProps {
   decision: LLMDecision
 }
 
-/** Renders the set of colored decision badges (Fall Detected, Emergency, etc.) for an LLM cycle. */
+/** Renders the set of colored decision badges (Fire Detected, Fall Detected, Emergency, etc.) for an LLM cycle. */
 export function DecisionBadgeList({ decision }: DecisionBadgeListProps) {
   const badges: { key: string; show: boolean; tone: 'red' | 'amber' | 'emerald' | 'violet'; icon: typeof Siren; label: string }[] = [
     { key: 'emergency', show: decision.emergency, tone: 'red', icon: Siren, label: 'Emergency' },
+    { key: 'fire', show: Boolean(decision.fire_detected), tone: 'red', icon: Flame, label: 'Fire Detected' },
     { key: 'alert', show: decision.alert_required, tone: 'red', icon: AlertOctagon, label: 'Alert Required' },
     { key: 'fall', show: decision.fall_detected, tone: 'amber', icon: PersonStanding, label: 'Fall Detected' },
-    { key: 'gas', show: decision.high_gas_level, tone: 'amber', icon: Flame, label: 'High Gas Level' },
-    { key: 'unsafe', show: decision.unsafe_environment, tone: 'amber', icon: ShieldAlert, label: 'Unsafe Environment' },
+    { key: 'smoke', show: Boolean(decision.smoke_detected), tone: 'amber', icon: AlertOctagon, label: 'Smoke Detected' },
+    { key: 'unsafe', show: decision.unsafe_environment, tone: 'amber', icon: ShieldAlert, label: 'Unsafe Hazard' },
     { key: 'normal', show: decision.normal_situation, tone: 'emerald', icon: CheckCircle2, label: 'Normal Situation' },
   ]
 

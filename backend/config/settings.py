@@ -25,14 +25,6 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
-    # ---------- Arduino Serial (Optional / Disabled for Mobile Edge AI) ----------
-    enable_arduino: bool = False
-    arduino_serial_port: str = "COM3"
-    arduino_baud_rate: int = 115200
-    arduino_reconnect_interval_sec: float = 5.0
-    arduino_read_timeout_sec: float = 2.0
-
-
     # ---------- Mobile WebSocket ----------
     mobile_ws_path: str = "/ws/mobile"
 
@@ -55,7 +47,6 @@ class Settings(BaseSettings):
     # ---------- Risk / Decision Thresholds ----------
     risk_threshold_alert: float = 0.6
     risk_threshold_critical: float = 0.85
-    default_buzzer_duration_ms: int = 5000
 
     # ---------- Memory ----------
     memory_max_incidents: int = 10

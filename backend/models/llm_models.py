@@ -18,11 +18,6 @@ class RiskLevel(str, Enum):
     CRITICAL = "critical"
 
 
-class ArduinoActionDirective(BaseModel):
-    buzzer: bool = False
-    duration: int = Field(default=0, ge=0, le=60000)
-
-
 class LLMSafetyResponse(BaseModel):
     """The exact structured JSON schema the LLM must return."""
 
@@ -32,7 +27,6 @@ class LLMSafetyResponse(BaseModel):
     reasoning: list[str] = Field(default_factory=list)
     predicted_next_event: str = ""
     recommended_actions: list[str] = Field(default_factory=list)
-    arduino_action: ArduinoActionDirective = Field(default_factory=ArduinoActionDirective)
     alert_required: bool = False
 
     @field_validator("confidence", mode="before")

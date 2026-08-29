@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Brain, Cpu, GitBranch, ScanSearch, Siren } from 'lucide-react'
+import { Brain, Compass, GitBranch, ScanSearch, Smartphone } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type PipelineStageId = 'ingest' | 'fusion' | 'rag' | 'llm' | 'decision'
+export type PipelineStageId = 'ingest' | 'router' | 'rag' | 'llm' | 'decision'
 
 interface PipelineFlowProps {
   /** Timestamp (ms) of the most recent pulse for each stage, used to trigger a flash. */
@@ -10,21 +10,14 @@ interface PipelineFlowProps {
   alertActive: boolean
 }
 
-const stages: { id: PipelineStageId; label: string; icon: typeof Cpu }[] = [
-  { id: 'ingest', label: 'Arduino / Mobile', icon: Cpu },
-  { id: 'fusion', label: 'Fusion Engine', icon: GitBranch },
-  { id: 'rag', label: 'RAG Retrieval', icon: ScanSearch },
-  { id: 'llm', label: 'Gemma LLM', icon: Brain },
-  { id: 'decision', label: 'Decision', icon: Siren },
+const stages: { id: PipelineStageId; label: string; icon: typeof Smartphone }[] = [
+  { id: 'ingest', label: 'Mobile Edge AI', icon: Smartphone },
+  { id: 'router', label: 'Dijkstra Rerouting', icon: Compass },
+  { id: 'rag', label: 'RAG Knowledge', icon: ScanSearch },
+  { id: 'llm', label: 'Ollama SLM', icon: Brain },
+  { id: 'decision', label: 'Tactical Directives', icon: GitBranch },
 ]
 
-/**
- * The dashboard's signature element: a live schematic of the actual backend
- * pipeline (Arduino/Mobile → Fusion → RAG → LLM → Decision). Each node
- * flashes its accent color the instant a real event passes through that
- * stage, so the strip doubles as both wayfinding and a live activity
- * monitor rather than decorative chrome.
- */
 export function PipelineFlow({ pulses, alertActive }: PipelineFlowProps) {
   return (
     <div

@@ -13,7 +13,43 @@ data class BoundingBox(
     @SerializedName("ymax") val ymax: Float,
     @SerializedName("class_id") val classId: Int,
     @SerializedName("class_name") val className: String,
-    @SerializedName("confidence") val confidence: Float
+    @SerializedName("confidence") val confidence: Float,
+    @SerializedName("track_id") val trackId: Int = -1
+)
+
+data class DetectionItem(
+    @SerializedName("class") val className: String,
+    @SerializedName("confidence") val confidence: Float,
+    @SerializedName("bbox") val bbox: List<Float>,
+    @SerializedName("track_id") val trackId: Int = -1
+)
+
+data class EdgeMetrics(
+    @SerializedName("human_count") val humanCount: Int = 0,
+    @SerializedName("fire_detected") val fireDetected: Boolean = false,
+    @SerializedName("smoke_detected") val smokeDetected: Boolean = false
+)
+
+data class EdgeTelemetryPayload(
+    @SerializedName("node_id") val nodeId: String = "hydra_edge_01",
+    @SerializedName("timestamp") val timestamp: Long = System.currentTimeMillis() / 1000,
+    @SerializedName("zone_id") val zoneId: String = "Floor_1_Storefront",
+    @SerializedName("metrics") val metrics: EdgeMetrics = EdgeMetrics(),
+    @SerializedName("detections") val detections: List<DetectionItem> = emptyList(),
+    @SerializedName("audio_state") val audioState: AudioState = AudioState(),
+    @SerializedName("gps") val gps: GPSData? = null,
+    @SerializedName("imu") val imu: IMUData = IMUData(),
+    @SerializedName("frame_base64") val frameBase64: String? = null,
+    @SerializedName("image_base64") val imageBase64: String? = null
+)
+
+data class EvacuationDirective(
+    @SerializedName("warning_level") val warningLevel: String = "ALL_CLEAR", // RED_ALERT, YELLOW_ALERT, ALL_CLEAR
+    @SerializedName("rescue_path") val rescuePath: List<String> = emptyList(),
+    @SerializedName("actionable_instructions") val actionableInstructions: String = "All zones clear. Stand by for emergency updates.",
+    @SerializedName("trapped_occupants_count") val trappedOccupantsCount: Int = 0,
+    @SerializedName("destination_exit") val destinationExit: String = "",
+    @SerializedName("timestamp") val timestamp: Long = System.currentTimeMillis() / 1000
 )
 
 data class AudioState(
@@ -37,7 +73,7 @@ data class IMUData(
 )
 
 data class TelemetryFrame(
-    @SerializedName("device_id") val deviceId: String = "mobile-node-01",
+    @SerializedName("device_id") val deviceId: String = "hydra_edge_01",
     @SerializedName("node_id") val nodeId: String = "N-104",
     @SerializedName("person_detected") val personDetected: Boolean = false,
     @SerializedName("person_count") val personCount: Int = 0,
@@ -52,6 +88,8 @@ data class TelemetryFrame(
     @SerializedName("audio_state") val audioState: AudioState = AudioState(),
     @SerializedName("gps") val gps: GPSData? = null,
     @SerializedName("imu") val imu: IMUData = IMUData(),
+    @SerializedName("frame_base64") val frameBase64: String? = null,
+    @SerializedName("image_base64") val imageBase64: String? = null,
     @SerializedName("timestamp") val timestamp: String = getIsoTimestamp()
 ) {
     companion object {

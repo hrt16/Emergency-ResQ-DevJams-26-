@@ -73,13 +73,22 @@ class MobileWebSocketGateway:
             await self._safe_send_error(websocket, "validation_error")
             return
 
-        await self.payload_queue.put(payload)
+        # Asynchronous bounded frame-dropping queue: drop stale frame if queue is full
+        if self.payload_queue.full():
+            try:
+                self.payload_queue.get_nowait()
+            except (asyncio.QueueEmpty, ValueError):
+                pass
+        try:
+            self.payload_queue.put_nowait(payload)
+        except asyncio.QueueFull:
+            pass
 
         await dashboard_broadcaster.emit(
             "mobile_event",
             {
                 "raw": data,
-                "parsed": payload.model_dump(exclude={"raw"}, mode="json"),
+                "parsed": payload.model_dump(exclude={"raw", "frame_base64", "image_base64"}, mode="json"),
                 "timestamp": payload.timestamp.isoformat(),
             },
         )

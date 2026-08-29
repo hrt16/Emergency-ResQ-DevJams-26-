@@ -46,4 +46,7 @@ def test_llm_response_defaults():
     response = LLMSafetyResponse()
     assert response.risk_level == RiskLevel.SAFE
     assert response.alert_required is False
-    assert response.arduino_action.buzzer is False
+    assert response.confidence == 0.0
+    assert response.reasoning == []
+    assert response.recommended_actions == []
+

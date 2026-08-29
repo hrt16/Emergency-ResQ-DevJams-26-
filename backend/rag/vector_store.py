@@ -88,6 +88,16 @@ class VectorStore:
         logger.info("Indexed {} document(s) in-memory", len(texts))
         return ids
 
+    def upsert_documents(self, documents: list[dict]) -> list[str]:
+        """Accepts list of dicts: [{'id': ..., 'text': ..., 'metadata': ...}] and indexes them."""
+        if not documents:
+            return []
+        texts = [d["text"] for d in documents]
+        metadatas = [d.get("metadata", {}) for d in documents]
+        ids = [d.get("id", str(uuid.uuid4())) for d in documents]
+        return self.add_documents(texts=texts, metadatas=metadatas, ids=ids)
+
+
     def query(self, query_text: str, top_k: int | None = None, where: dict | None = None) -> list[dict]:
         """Query the collection and return a list of {text, metadata, distance, id} dicts."""
         top_k = top_k or settings.rag_top_k

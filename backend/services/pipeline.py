@@ -1,16 +1,15 @@
 """
 Orchestration Pipeline — the beating heart of the system.
 
-Consumes Arduino sensor readings and mobile AI payloads from their
-respective asyncio.Queues, fuses them, retrieves RAG context, builds a
+Consumes mobile AI payloads from its asyncio.Queue, fuses them into FusedContext,
+evaluates dynamic Dijkstra evacuation paths, retrieves RAG context, builds a
 prompt, queries the LLM, validates its output, runs the decision engine,
 persists the incident, and updates rolling memory.
 
 Flow:
-  Arduino Queue ─┐
-                 ├─▶ Fusion Engine ─▶ Event Detector ─▶ Memory ─▶ RAG ─▶
-  Mobile Queue  ─┘   Prompt Builder ─▶ LLM ─▶ Validator ─▶ Decision Engine
-                     ─▶ Action Engine ─▶ Incident Logger
+  Mobile Queue ─▶ Fusion Engine ─▶ Event Detector ─▶ Memory ─▶ RAG ─▶
+                  Prompt Builder ─▶ LLM ─▶ Validator ─▶ Decision Engine
+                  ─▶ Incident Logger ─▶ Dashboard Broadcaster
 """
 
 from __future__ import annotations
@@ -18,11 +17,9 @@ from __future__ import annotations
 import asyncio
 import time
 
-from arduino.serial_manager import ArduinoSerialManager
 from database.incident_repository import IncidentRepository
 from fusion.fusion_engine import FusionEngine
 from memory.memory_store import memory_store
-from models.arduino_models import ArduinoSensorReading
 from models.context_models import FusedContext
 from models.incident_models import IncidentCreate
 from models.mobile_models import MobileAIPayload
@@ -31,7 +28,6 @@ from rag.retriever import rag_retriever
 from rag.tactical_assessor import tactical_assessor
 from realtime.broadcaster import dashboard_broadcaster
 from routing.graph_router import graph_router
-from services.action_engine import ActionEngine
 from services.decision_engine import DecisionEngine
 from services.event_detector import EventDetector
 from llm.response_validator import llm_response_validator
@@ -40,26 +36,18 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-
 class SafetyPipeline:
-    """Coordinates the end-to-end sensor-to-action safety reasoning loop."""
+    """Coordinates the end-to-end mobile edge sensor-to-tactical reasoning loop."""
 
-    def __init__(self, serial_manager: ArduinoSerialManager | None = None):
-        self.arduino_queue: asyncio.Queue[ArduinoSensorReading] | None = (
-            serial_manager.reading_queue if serial_manager else None
-        )
-        self.mobile_queue: asyncio.Queue[MobileAIPayload] = asyncio.Queue()
+    def __init__(self):
+        self.mobile_queue: asyncio.Queue[MobileAIPayload] = asyncio.Queue(maxsize=1)
 
-        self.serial_manager = serial_manager
         self.fusion_engine = FusionEngine()
         self.event_detector = EventDetector()
-        self.action_engine = ActionEngine(serial_manager) if serial_manager else None
-        self.decision_engine = DecisionEngine(self.action_engine) if self.action_engine else None
+        self.decision_engine = DecisionEngine()
         self.incident_repo = IncidentRepository()
 
-        self._latest_sensor: ArduinoSensorReading | None = None
         self._latest_mobile: MobileAIPayload | None = None
-
         self._running = False
         self._tasks: list[asyncio.Task] = []
 
@@ -68,12 +56,7 @@ class SafetyPipeline:
         self._tasks = [
             asyncio.create_task(self._consume_mobile(), name="pipeline-mobile-consumer"),
         ]
-        if self.arduino_queue:
-            self._tasks.append(
-                asyncio.create_task(self._consume_arduino(), name="pipeline-arduino-consumer")
-            )
         logger.info("Safety pipeline started (Mobile Edge AI active)")
-
 
     async def stop(self) -> None:
         self._running = False
@@ -82,15 +65,8 @@ class SafetyPipeline:
         logger.info("Safety pipeline stopped")
 
     # ------------------------------------------------------------------
-    # Queue consumers — update latest state, then always re-fuse so every
-    # new frame (from either source) triggers a fresh reasoning cycle.
+    # Queue consumer
     # ------------------------------------------------------------------
-
-    async def _consume_arduino(self) -> None:
-        while self._running:
-            reading = await self.arduino_queue.get()
-            self._latest_sensor = reading
-            await self._on_new_frame()
 
     async def _consume_mobile(self) -> None:
         while self._running:
@@ -139,9 +115,7 @@ class SafetyPipeline:
 
             # 4. Build multimodal fused context
             context = self.fusion_engine.build_context(
-                sensor_reading=self._latest_sensor,
                 mobile_payload=self._latest_mobile,
-                device_health=self.serial_manager.health,
             )
             context.routing_plan = routing_plan_dict
             memory_store.update_context(context)
@@ -189,12 +163,7 @@ class SafetyPipeline:
 
         memory_store.record_llm_response(context, llm_response)
 
-        actions_taken = (
-            await self.decision_engine.evaluate_and_act(context, llm_response)
-            if self.decision_engine
-            else {"alert_triggered": bool(llm_response.alert_required), "arduino_command": None}
-        )
-
+        actions_taken = await self.decision_engine.evaluate_and_act(context, llm_response)
 
         await dashboard_broadcaster.emit(
             "llm_event",
@@ -202,11 +171,6 @@ class SafetyPipeline:
                 "context_id": context.context_id,
                 "prompt": prompt,
                 "context": {
-                    "sensor_reading": (
-                        context.sensor_reading.model_dump(exclude={"raw"}, mode="json")
-                        if context.sensor_reading
-                        else None
-                    ),
                     "mobile_payload": (
                         context.mobile_payload.model_dump(exclude={"raw"}, mode="json")
                         if context.mobile_payload
@@ -232,9 +196,6 @@ class SafetyPipeline:
                     "fire_detected": fire_flag,
                     "smoke_detected": smoke_flag,
                     "unsafe_environment": context.risk.environmental_risk >= 0.5,
-                    "high_gas_level": bool(
-                        context.sensor_reading and context.sensor_reading.gas_detected
-                    ),
                     "emergency": llm_response.risk_level.value == "critical" or fire_flag,
                     "normal_situation": llm_response.risk_level.value == "safe" and not fire_flag,
                 },
@@ -256,7 +217,6 @@ class SafetyPipeline:
         if actions_taken.get("alert_triggered") or fire_flag:
             await self._log_incident(context, llm_response, retrieved_docs, actions_taken)
 
-
     async def _log_incident(
         self,
         context: FusedContext,
@@ -266,7 +226,7 @@ class SafetyPipeline:
     ) -> None:
         incident_data = IncidentCreate(
             context_id=context.context_id,
-            sensor_json=context.sensor_reading.model_dump(mode="json") if context.sensor_reading else None,
+            sensor_json=None,
             mobile_json=context.mobile_payload.model_dump(mode="json") if context.mobile_payload else None,
             llm_response_json=llm_response.model_dump(mode="json"),
             retrieved_documents_json=[

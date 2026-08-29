@@ -11,24 +11,35 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import com.example.hydra.audio.CashLogicManager
-import com.example.hydra.models.AudioState
-import com.example.hydra.models.BoundingBox
-import com.example.hydra.models.TelemetryFrame
-import com.example.hydra.network.TelemetryWebSocketClient
+import com.example.hydra.models.*
+import com.example.hydra.network.TelemetryStreamer
 import com.example.hydra.ui.CameraDetectionScreen
 import com.example.hydra.ui.theme.HydraTheme
-import com.example.hydra.vision.YoloDetector
+import com.example.hydra.vision.EmergencyVisionDetector
+import com.example.hydra.vision.ObjectTracker
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var yoloDetector: YoloDetector
+    private lateinit var emergencyVisionDetector: EmergencyVisionDetector
+    private lateinit var objectTracker: ObjectTracker
     private lateinit var cashLogicManager: CashLogicManager
-    private lateinit var webSocketClient: TelemetryWebSocketClient
+    private lateinit var telemetryStreamer: TelemetryStreamer
     private var speechRecognizer: SpeechRecognizer? = null
+    private lateinit var cameraExecutor: ExecutorService
+    private val isStreamingActive = AtomicBoolean(false)
+    private var currentNodeIdValue = "N-104"
+    private var currentServerIp = "172.20.10.5:8000"
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -44,18 +55,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         checkAndRequestPermissions()
 
-        yoloDetector = YoloDetector(this)
-        webSocketClient = TelemetryWebSocketClient()
+        emergencyVisionDetector = EmergencyVisionDetector(this)
+        objectTracker = ObjectTracker()
+        cameraExecutor = Executors.newSingleThreadExecutor()
 
         setContent {
             HydraTheme {
                 var currentNodeId by remember { mutableStateOf("N-104") }
+                var serverIp by remember { mutableStateOf("172.20.10.5:8000") }
                 var isConnected by remember { mutableStateOf(false) }
                 var isStreaming by remember { mutableStateOf(false) }
                 var detectedBoxes by remember { mutableStateOf<List<BoundingBox>>(emptyList()) }
                 var audioState by remember { mutableStateOf(AudioState()) }
+                var evacuationDirective by remember {
+                    mutableStateOf(
+                        EvacuationDirective(
+                            warningLevel = "ALL_CLEAR",
+                            rescuePath = listOf("N-104", "N-105", "N-107"),
+                            actionableInstructions = "System standby. Monitoring emergency channels."
+                        )
+                    )
+                }
 
-                // Initialize CashLogicManager with state hooks
+                // Initialize services and streaming hooks
                 LaunchedEffect(Unit) {
                     cashLogicManager = CashLogicManager(
                         onPromptRequired = { _, _ -> },
@@ -64,29 +86,40 @@ class MainActivity : ComponentActivity() {
                         }
                     )
 
-                    webSocketClient = TelemetryWebSocketClient(
+                    telemetryStreamer = TelemetryStreamer(
+                        serverUrl = "ws://$serverIp/ws/mobile",
                         onConnectionChanged = { connected ->
                             isConnected = connected
+                        },
+                        onDirectiveReceived = { directive ->
+                            evacuationDirective = directive
                         }
                     )
 
-                    webSocketClient.setFrameProvider {
-                        val humanCount = detectedBoxes.count { it.className == "human" }
-                        val fireDetected = detectedBoxes.any { it.className == "fire" }
-                        val smokeDetected = detectedBoxes.any { it.className == "smoke" }
+                    telemetryStreamer.setPayloadProvider {
+                        val humanCount = objectTracker.getHumanCount()
+                        val fireDetected = objectTracker.isFireDetected()
+                        val smokeDetected = objectTracker.isSmokeDetected()
 
-                        TelemetryFrame(
-                            deviceId = "android-node-01",
+                        val detectionItems = detectedBoxes.map { box ->
+                            DetectionItem(
+                                className = box.className,
+                                confidence = box.confidence,
+                                bbox = listOf(box.xmin, box.ymin, box.xmax, box.ymax),
+                                trackId = box.trackId
+                            )
+                        }
+
+                        EdgeTelemetryPayload(
                             nodeId = currentNodeId,
-                            personDetected = humanCount > 0,
-                            personCount = humanCount,
-                            fireDetected = fireDetected,
-                            smokeDetected = smokeDetected,
-                            fallDetected = false,
-                            motionSpeed = 1.2f,
-                            cameraLabels = detectedBoxes.map { it.className }.distinct(),
-                            detectionConfidence = if (detectedBoxes.isNotEmpty()) detectedBoxes.maxOf { it.confidence } else 0.9f,
-                            boundingBoxes = detectedBoxes,
+                            timestamp = System.currentTimeMillis() / 1000,
+                            zoneId = "Zone-$currentNodeId",
+                            metrics = EdgeMetrics(
+                                humanCount = humanCount,
+                                fireDetected = fireDetected,
+                                smokeDetected = smokeDetected
+                            ),
+                            detections = detectionItems,
                             audioState = audioState
                         )
                     }
@@ -94,20 +127,32 @@ class MainActivity : ComponentActivity() {
 
                 CameraDetectionScreen(
                     currentNodeId = currentNodeId,
-                    onNodeIdChanged = { currentNodeId = it },
+                    onNodeIdChanged = {
+                        currentNodeId = it
+                        currentNodeIdValue = it
+                    },
+                    serverIp = serverIp,
+                    onServerIpChanged = {
+                        serverIp = it
+                        currentServerIp = it
+                        telemetryStreamer.setServerUrl("ws://$serverIp/ws/mobile")
+                    },
                     isConnected = isConnected,
                     isStreaming = isStreaming,
                     onToggleStreaming = {
                         if (isStreaming) {
-                            webSocketClient.stopStreaming()
+                            telemetryStreamer.stopStreaming()
                             isStreaming = false
+                            isStreamingActive.set(false)
                         } else {
-                            webSocketClient.startStreaming(500L)
+                            telemetryStreamer.startStreaming(intervalMs = 100L) // 10 FPS
                             isStreaming = true
+                            isStreamingActive.set(true)
                         }
                     },
                     detectedBoxes = detectedBoxes,
                     audioState = audioState,
+                    evacuationDirective = evacuationDirective,
                     onVoiceDictateClicked = {
                         startVoiceListening { transcript ->
                             cashLogicManager.processAudioTranscript(transcript)
@@ -115,10 +160,60 @@ class MainActivity : ComponentActivity() {
                     },
                     onResolveCashPrompt = { chosenMode ->
                         cashLogicManager.resolveUserPrompt(chosenMode)
-                    }
+                    },
+                    onSurfaceProviderReady = { surfaceProvider ->
+                        startCamera(surfaceProvider) { trackedBoxes ->
+                            detectedBoxes = trackedBoxes
+                        }
+                    },
+                    isModelReady = true
                 )
             }
         }
+    }
+
+    private fun startCamera(surfaceProvider: Preview.SurfaceProvider, onDetections: (List<BoundingBox>) -> Unit) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
+        cameraProviderFuture.addListener({
+            val cameraProvider = cameraProviderFuture.get()
+
+            val target1080p = android.util.Size(1920, 1080)
+
+            val preview = Preview.Builder()
+                .setTargetResolution(target1080p)
+                .build().also {
+                    it.setSurfaceProvider(surfaceProvider)
+                }
+
+            val imageAnalysis = ImageAnalysis.Builder()
+                .setTargetResolution(target1080p)
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .build()
+                .also {
+                    it.setAnalyzer(cameraExecutor) { imageProxy ->
+                        val bitmap = imageProxy.toBitmap()
+
+                        emergencyVisionDetector.processFrame(bitmap) { rawDetections ->
+                            // Apply dynamic Multi-Object Tracking across frames with 3-frame hazard filter
+                            val trackedBoxes = objectTracker.update(rawDetections)
+                            runOnUiThread {
+                                onDetections(trackedBoxes)
+                            }
+                            imageProxy.close()
+                        }
+                    }
+                }
+
+            try {
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    this, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageAnalysis
+                )
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun checkAndRequestPermissions() {
@@ -163,7 +258,7 @@ class MainActivity : ComponentActivity() {
             })
             speechRecognizer?.startListening(intent)
         } else {
-            // Fallback for testing on emulators
+            // Fallback for emulator testing
             onResult("Aaj 300 rupaye cash mila")
         }
     }
@@ -171,6 +266,14 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         speechRecognizer?.destroy()
-        webSocketClient.stopStreaming()
+        if (::emergencyVisionDetector.isInitialized) {
+            emergencyVisionDetector.release()
+        }
+        if (::cameraExecutor.isInitialized) {
+            cameraExecutor.shutdown()
+        }
+        if (::telemetryStreamer.isInitialized) {
+            telemetryStreamer.stopStreaming()
+        }
     }
 }
