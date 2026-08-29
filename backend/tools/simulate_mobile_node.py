@@ -201,6 +201,7 @@ async def run_simulator(
                 "camera_labels": labels,
                 "detection_confidence": 0.92 if labels else 0.5,
                 "bounding_boxes": boxes,
+                "frame_base64": generate_synthetic_camera_frame(node_id, fire_detected, smoke_detected, person_count),
                 "audio_state": audio_state,
                 "gps": {"latitude": 28.6139, "longitude": 77.2090, "accuracy_m": 3.5},
                 "imu": {"accel_x": 0.1, "accel_y": -0.2, "accel_z": 9.8, "speed_m_s": 1.2},
